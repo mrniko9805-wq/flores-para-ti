@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Una Galaxia Para Ti</title>
+  <style>
+    /* --- CSS: DISEÑO TOTALMENTE INMERSIVO --- */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+    /* Pantalla de inicio interactiva */
+    #start-screen {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle, rgba(15,5,30,1) 0%, rgba(0,0,0,1) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 10;
+      cursor: pointer;
+      transition: opacity 1s ease, visibility 1s ease;
+      text-align: center;
+      padding: 20px;
+    }
+    #start-screen h1 {
+      color: #fff;
+      font-size: 2.5rem;
+      margin-bottom: 20px;
+      text-shadow: 0 0 20px rgba(255,170,0,0.6);
+      letter-spacing: 2px;
+    }
+    #start-screen p {
+      color: #ffaa00;
+      font-size: 1.2rem;
+      animation: pulse 1.8s infinite ease-in-out;
+      font-weight: bold;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; transform: scale(0.98); }
+      50% { opacity: 1; transform: scale(1.02); }
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+  <div id="start-screen">
+    <h1>Tengo un detalle para ti...</h1>
+    <p>Haz clic en cualquier parte para entrar al cosmos</p>
+  </div>
+
+  <canvas id="c"></canvas>
+
+  <script>
+    /* --- JAVASCRIPT: MOTOR GRÁFICO DE LA GALAXIA --- */
+    let scene, camera, renderer, controls;
+    const galaxyGroup = new THREE.Group();
+
+    let gameStarted = false;
+    let introAnimationDone = false; 
+    let targetZoom = 150;
+    let currentZoom = 260;
+
+    // FRASES 100% PERSONALIZADAS
+    const frases = [
+      "Aquí están todas las flores que te debía, Amor 💐",
+      "Una galaxia entera de flores solo para ti",
+      "La abogada más brillante e inteligente del universo ⚖️",
+      "Tus ojos brillan muchísimo más que estas estrellas",
+      "Connie y yo somos los más afortunados de tenerte 🐾",
+      "Eres mi paz, mi felicidad y mi lugar seguro",
+      "Para cuando estés estresada, mira este cosmos ✨",
+      "Me vuelves loco desde el primer día",
+      "Te amo con todo mi corazón, Amor"
+    ];
+
+    const tiposDeFlores = ['🌻', '💐', '🌹', '🌸', '🌺', '🌼', '🌷'];
+
+    let centerGlow;
+    let time = 0;
+    let starGeo;
+    let starCount = 3800; // Densidad estelar alta
+    let starDirs = [];
+    let starSpeeds = [];
+
+    init();
+    animate();
+
+    function init() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x000000); 
+
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 3000);
+      camera.position.set(0, 70, currentZoom);
+
+      renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true });
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      // Configuración de los controles interactivos de órbita y zoom
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.autoRotate = true; 
+      controls.autoRotateSpeed = 0.5;
+      
+      // Límites del Zoom para proteger la experiencia visual
+      controls.minDistance = 45;
+      controls.maxDistance = 600;
+
+      scene.add(galaxyGroup);
+
+      // --- 1. NÚCLEO DEL AGUJERO NEGRO (Esfera opaca central) ---
+      const centerSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(14.8, 32, 32),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: false })
+      );
+      galaxyGroup.add(centerSphere);
+
+      // Disco plano en forma de "Dona de Luz" (Previene cortes horizontales rígidos)
+      const diskTexture = createDiskGradient();
+      const ringGeo = new THREE.PlaneGeometry(180, 180);
+      const ringMat = new THREE.MeshBasicMaterial({ 
+        map: diskTexture, 
+        transparent: true, 
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = Math.PI / 2;
+      galaxyGroup.add(ring);
+
+      // Resplandor esférico trasero de fondo
+      const glowTexture = createRadialGradient();
+      const glowMaterial = new THREE.SpriteMaterial({ 
+        map: glowTexture, 
+        color: 0xffaa00, 
+        transparent: true, 
+        blending: THREE.AdditiveBlending,
+        depthWrite: false 
+      });
+      centerGlow = new THREE.Sprite(glowMaterial);
+      centerGlow.scale.set(140, 140, 1);
+      galaxyGroup.add(centerGlow);
+
+      // --- 2. GENERADOR DE TEXTOS FLOTANTES ---
+      frases.forEach((frase) => {
+        for(let i = 0; i < 3; i++){
+          const textSprite = createTextSprite(frase);
+          posicionarAleatorio(textSprite, 55, 210, 45);
+          galaxyGroup.add(textSprite);
+        }
+      });
+
+      // --- 3. GENERADOR DE RAMOS DE FLORES (Clusters) ---
+      for (let i = 0; i < 70; i++) {
+        const flowerSprite = createBouquetSprite();
+        posicionarAleatorio(flowerSprite, 55, 240, 60);
+        galaxyGroup.add(flowerSprite);
+      }
+
+      // --- 4. MOTOR DE PARTICULAS (Estrellas Blancas y Amarillas en flujo continuo) ---
+      starGeo = new THREE.BufferGeometry();
+      const starPositions = new Float32Array(starCount * 3);
+      const starColors = new Float32Array(starCount * 3); 
+      
+      for(let i = 0; i < starCount; i++) {
+        // Cálculo de trayectorias esféricas tridimensionales hacia afuera
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos((Math.random() * 2) - 1);
+        
+        const dx = Math.sin(phi) * Math.cos(theta);
+        const dy = Math.sin(phi) * Math.sin(theta);
+        const dz = Math.cos(phi);
+        
+        starDirs.push(dx, dy, dz);
+        
+        // Distribución del Big Bang inicial para que el mapa no inicie vacío
+        const initialDist = Math.random() * 1100;
+        starPositions[i*3] = dx * initialDist;
+        starPositions[i*3+1] = dy * initialDist;
+        starPositions[i*3+2] = dz * initialDist;
+        
+        // ASIGNACIÓN DINÁMICA DE COLORES POR VÉRTICE (50% Blanco / 50% Amarillo)
+        if (Math.random() > 0.5) {
+          // Estrellas Blancas incandescentes
+          starColors[i*3] = 1.0;
+          starColors[i*3+1] = 1.0;
+          starColors[i*3+2] = 1.0;
+        } else {
+          // Estrellas Amarillas brillantes (Con variaciones naturales de tonalidad)
+          starColors[i*3] = 1.0;
+          starColors[i*3+1] = 0.88 + Math.random() * 0.12; 
+          starColors[i*3+2] = 0.05 + Math.random() * 0.1;
+        }
+        
+        starSpeeds.push(1.5 + Math.random() * 3.5); // Velocidades individuales de eyección
+      }
+      
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3)); 
+      
+      const starTexture = createPureWhiteGlow();
+      
+      const starMat = new THREE.PointsMaterial({ 
+        size: 2.5, 
+        map: starTexture, 
+        transparent: true, 
+        blending: THREE.AdditiveBlending,
+        vertexColors: true, // Habilita la lectura de los colores blanco y amarillo cargados
+        depthWrite: false 
+      });
+      
+      const starParticles = new THREE.Points(starGeo, starMat);
+      scene.add(starParticles);
+
+      // --- 5. EVENTO DE TRANSICIÓN DE INICIO ---
+      document.getElementById("start-screen").addEventListener("click", function() {
+        this.style.opacity = "0";
+        this.style.visibility = "hidden";
+        gameStarted = true;
+      });
+
+      // Ajuste de pantalla automático si redimensiona el navegador
+      window.addEventListener('resize', onWindowResize, false);
+    }
+
+    // Gradiente difuminado neutro
+    function createRadialGradient() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64; canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      gradient.addColorStop(0.3, 'rgba(255, 200, 80, 0.8)');
+      gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    // Filtro destello puro para partículas
+    function createPureWhiteGlow() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 32; canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      gradient.addColorStop(0.3, 'rgba(255, 255, 255, 0.8)');
+      gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 32, 32);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    // Gradiente en Dona: mantiene el centro invisible para blindar la esfera negra de colisiones visuales
+    function createDiskGradient() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      
+      gradient.addColorStop(0, 'rgba(0, 0, 0, 0)');         
+      gradient.addColorStop(0.22, 'rgba(0, 0, 0, 0)');      
+      gradient.addColorStop(0.32, 'rgba(255, 255, 255, 1)'); 
+      gradient.addColorStop(0.55, 'rgba(255, 140, 0, 0.85)');
+      gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');         
+      
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    // Distribución tridimensional elíptica con volumen en altura (Y) para romper la planicie
+    function posicionarAleatorio(objeto, radioMin, radioMax, alturaMax) {
+      const angulo = Math.random() * Math.PI * 2;
+      const radio = radioMin + Math.random() * (radioMax - radioMin);
+      objeto.position.set(
+        Math.cos(angulo) * radio,
+        (Math.random() - 0.5) * alturaMax, 
+        Math.sin(angulo) * radio
+      );
+    }
+
+    // Render de Textos con sombras de neón brillantes
+    function createTextSprite(message) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = 'Bold 40px Arial';
+      const width = ctx.measureText(message).width;
+      canvas.width = width + 60;
+      canvas.height = 100;
+      
+      ctx.font = 'Bold 40px "Comic Sans MS", cursive, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#ffaa00'; 
+      ctx.shadowBlur = 25; 
+      
+      ctx.fillText(message, canvas.width/2, canvas.height/2);
+      
+      const texture = new THREE.CanvasTexture(canvas);
+      const spriteMaterial = new THREE.SpriteMaterial({ map: texture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const sprite = new THREE.Sprite(spriteMaterial);
+      sprite.scale.set(canvas.width * 0.12, canvas.height * 0.12, 1);
+      return sprite;
+    }
+
+    // Render de Ramos compuestos por 3 tipos de flores agrupadas de forma tupida
+    function createBouquetSprite() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 160; canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.font = '55px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      
+      const f1 = tiposDeFlores[Math.floor(Math.random() * tiposDeFlores.length)];
+      const f2 = tiposDeFlores[Math.floor(Math.random() * tiposDeFlores.length)];
+      const f3 = tiposDeFlores[Math.floor(Math.random() * tiposDeFlores.length)];
+      
+      ctx.fillText(f1, 80, 50);  
+      ctx.fillText(f2, 45, 105); 
+      ctx.fillText(f3, 115, 105); 
+      
+      const texture = new THREE.CanvasTexture(canvas);
+      const spriteMaterial = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+      const sprite = new THREE.Sprite(spriteMaterial);
+      
+      const size = 13 + Math.random() * 11; 
+      sprite.scale.set(size, size, 1);
+      return sprite;
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // --- BUCLE DE ANIMACIÓN INFINITO ---
+    function animate() {
+      requestAnimationFrame(animate);
+      time += 0.04;
+      
+      // 1. Efecto latido orgánico del Agujero Negro Central (Efecto "Vivo")
+      if (centerGlow) {
+        const pulse = 140 + Math.sin(time * 1.5) * 10;
+        centerGlow.scale.set(pulse, pulse, 1);
+      }
+
+      // 2. Animación de las estrellas propulsadas desde el núcleo al infinito
+      const positions = starGeo.attributes.position.array;
+      for(let i = 0; i < starCount; i++) {
+        positions[i*3]   += starDirs[i*3]   * starSpeeds[i];
+        positions[i*3+1] += starDirs[i*3+1] * starSpeeds[i];
+        positions[i*3+2] += starDirs[i*3+2] * starSpeeds[i];
+        
+        // Reciclaje del ciclo estelar: reaparecen al centro exacto al salir de los límites cósmicos
+        const distSq = positions[i*3]*positions[i*3] + positions[i*3+1]*positions[i*3+1] + positions[i*3+2]*positions[i*3+2];
+        if(distSq > 1200 * 1200) {
+          positions[i*3] = 0;
+          positions[i*3+1] = 0;
+          positions[i*3+2] = 0;
+        }
+      }
+      starGeo.attributes.position.needsUpdate = true;
+
+      // 3. Transición de cámara fluida introductoria
+      if (gameStarted && !introAnimationDone) {
+        currentZoom += (targetZoom - currentZoom) * 0.04;
+        camera.position.setLength(currentZoom);
+        
+        // Cede el control total al usuario (Zoom in/out con pellizco táctil o rueda de ratón)
+        if (Math.abs(currentZoom - targetZoom) < 0.2) {
+          introAnimationDone = true; 
+        }
+      }
+
+      controls.update(); 
+      renderer.render(scene, camera);
+    }
+  </script>
+</body>
+</html>
